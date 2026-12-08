@@ -229,7 +229,8 @@ mod win {
     use windows::core::{Interface, HSTRING, PWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
-    use windows::Win32::UI::WindowsAndMessaging::{DefWindowProcW, GetActiveWindow, WM_NCACTIVATE};
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_NCACTIVATE};
 
     const VK_F11: u32 = 0x7A;
 

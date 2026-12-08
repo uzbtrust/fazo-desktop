@@ -54,9 +54,7 @@ pub enum Target {
 pub fn classify(shell: &Shell, url: &Url) -> Target {
     match url.scheme() {
         "http" | "https" => {
-            if shell.is_fazo(url) {
-                Target::Fazo
-            } else if selftest_foreign(url) {
+            if shell.is_fazo(url) || selftest_foreign(url) {
                 Target::Fazo
             } else if url.host_str() == Some("tauri.localhost") {
                 Target::Local

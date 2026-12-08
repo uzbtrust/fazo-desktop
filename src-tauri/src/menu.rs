@@ -106,12 +106,14 @@ mod mac {
                 bridge::set_autostart_state(app, !current);
             }
             "reload" => {
-                if let Some(window) = main_window(app) {
-                    if window.is_focused().unwrap_or(true) {
-                        let _ = window.reload();
-                    } else if let Some((_, w)) = app.webview_windows().into_iter().find(|(_, w)| w.is_focused().unwrap_or(false)) {
-                        let _ = w.reload();
-                    }
+                // The focused window (a secondary one too), else the main window.
+                let target = app
+                    .webview_windows()
+                    .into_values()
+                    .find(|w| w.is_focused().unwrap_or(false))
+                    .or_else(|| main_window(app));
+                if let Some(window) = target {
+                    let _ = window.reload();
                 }
             }
             "zoom_in" | "zoom_in_alt" => zoom(app, "zoom_in"),
