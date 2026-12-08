@@ -126,7 +126,10 @@ pub fn on_main_loaded(app: &AppHandle, window: &WebviewWindow, url: &Url) {
                 log_eval(&window, "after_steps", "JSON.stringify({ darkNow: matchMedia('(prefers-color-scheme: dark)').matches, events: window.__fazoEvents })");
             }
 
-            if let Some(foreign) = std::env::var("FAZO_SELFTEST_FOREIGN").ok().and_then(|u| Url::parse(&u).ok()) {
+            if let Some(foreign) = std::env::var("FAZO_SELFTEST_FOREIGN")
+                .ok()
+                .and_then(|u| Url::parse(&u).ok())
+            {
                 tokio::time::sleep(Duration::from_millis(1000)).await;
                 log::info!("selftest: navigating main window to a non-Fazo origin");
                 let _ = window.navigate(foreign);
@@ -149,7 +152,9 @@ pub fn on_main_loaded(app: &AppHandle, window: &WebviewWindow, url: &Url) {
 /// (JavaScript, result logged), or one of the native commands `!close`, `!fullscreen`, `!windowed`,
 /// `!minimize`, `!zoom-in`, `!reload`.
 pub fn start_command_watcher(app: &AppHandle) {
-    let Ok(path) = std::env::var("FAZO_SELFTEST_CMD_FILE") else { return };
+    let Ok(path) = std::env::var("FAZO_SELFTEST_CMD_FILE") else {
+        return;
+    };
     let app = app.clone();
     std::thread::spawn(move || {
         let mut last = None;
@@ -161,18 +166,46 @@ pub fn start_command_watcher(app: &AppHandle) {
                 continue;
             }
             last = stamp;
-            let Ok(cmd) = std::fs::read_to_string(&path) else { continue };
+            let Ok(cmd) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let cmd = cmd.trim().to_owned();
             if cmd.is_empty() {
                 continue;
             }
-            let Some(window) = crate::main_window(&app) else { continue };
+            let Some(window) = crate::main_window(&app) else {
+                continue;
+            };
             log::info!("selftest: cmd {}", cmd.lines().next().unwrap_or(""));
             #[cfg(target_os = "macos")]
             if let Some(id) = cmd.strip_prefix("!menu ") {
                 let app2 = app.clone();
                 let id = id.trim().to_owned();
                 let _ = app.run_on_main_thread(move || crate::menu::run_menu_command(&app2, &id));
+                continue;
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(spec) = cmd.strip_prefix("!key ") {
+                let spec = spec.trim().to_owned();
+                let w = window.clone();
+                let _ = app.run_on_main_thread(move || keys::post(&w, &spec, false));
+                continue;
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(spec) = cmd.strip_prefix("!menukey ") {
+                let spec = spec.trim().to_owned();
+                let w = window.clone();
+                let _ = app.run_on_main_thread(move || keys::post(&w, &spec, true));
+                continue;
+            }
+            #[cfg(target_os = "macos")]
+            if matches!(
+                cmd.as_str(),
+                "!activate" | "!greenbutton" | "!state" | "!menudump" | "!unhide-twins" | "!settwin"
+            ) {
+                let w = window.clone();
+                let which = cmd.clone();
+                let _ = app.run_on_main_thread(move || keys::native(&w, &which));
                 continue;
             }
             if let Some(rest) = cmd.strip_prefix("!geom ") {
@@ -189,7 +222,10 @@ pub fn start_command_watcher(app: &AppHandle) {
                     let scale = window.scale_factor().unwrap_or(1.0);
                     let pos = window.outer_position().map(|p| p.to_logical::<f64>(scale));
                     let size = window.inner_size().map(|s| s.to_logical::<f64>(scale));
-                    log::info!("selftest: geometry pos={pos:?} size={size:?} maximized={:?}", window.is_maximized());
+                    log::info!(
+                        "selftest: geometry pos={pos:?} size={size:?} maximized={:?}",
+                        window.is_maximized()
+                    );
                 }
                 "!close" => {
                     let _ = window.close();
@@ -222,4 +258,182 @@ pub fn start_command_watcher(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Real AppKit key events for the shortcut test: posted to the app's own event queue, so they
+/// travel NSApplication → key window (WKWebView, the page) → main menu, like keyboard input.
+#[cfg(target_os = "macos")]
+mod keys {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSWindow, NSWindowButton};
+    use objc2_foundation::{NSPoint, NSProcessInfo, NSString};
+    use tauri::WebviewWindow;
+
+    fn ns_window(w: &WebviewWindow) -> Option<&'static NSWindow> {
+        let ptr = w.ns_window().ok()?;
+        if ptr.is_null() {
+            return None;
+        }
+        Some(unsafe { &*(ptr as *const NSWindow) })
+    }
+
+    /// (keyCode, unshifted char, shifted char) on the US layout.
+    fn key(name: &str) -> Option<(u16, &'static str, &'static str)> {
+        Some(match name {
+            "a" => (0, "a", "A"),
+            "c" => (8, "c", "C"),
+            "f" => (3, "f", "F"),
+            "h" => (4, "h", "H"),
+            "m" => (46, "m", "M"),
+            "q" => (12, "q", "Q"),
+            "r" => (15, "r", "R"),
+            "v" => (9, "v", "V"),
+            "w" => (13, "w", "W"),
+            "x" => (7, "x", "X"),
+            "z" => (6, "z", "Z"),
+            "=" => (24, "=", "+"),
+            "plus" => (24, "+", "+"),
+            "-" => (27, "-", "_"),
+            "0" => (29, "0", ")"),
+            _ => return None,
+        })
+    }
+
+    /// `menu_only`: hand the event straight to the main menu (AppKit key-equivalent matching).
+    pub fn post(w: &WebviewWindow, spec: &str, menu_only: bool) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let parts: Vec<&str> = spec.split('+').collect();
+        let (name, mods) = parts
+            .split_last()
+            .map(|(k, m)| (*k, m.to_vec()))
+            .unwrap_or(("", vec![]));
+        let Some((code, plain, shifted)) = key(name) else {
+            log::warn!("selftest: unknown key {spec}");
+            return;
+        };
+        let mut flags = NSEventModifierFlags::empty();
+        for m in &mods {
+            flags |= match *m {
+                "cmd" => NSEventModifierFlags::Command,
+                "shift" => NSEventModifierFlags::Shift,
+                "ctrl" => NSEventModifierFlags::Control,
+                "alt" => NSEventModifierFlags::Option,
+                _ => NSEventModifierFlags::empty(),
+            };
+        }
+        let shift = flags.contains(NSEventModifierFlags::Shift);
+        let ignoring = if shift { shifted } else { plain };
+        let characters = if flags.contains(NSEventModifierFlags::Control)
+            && name.len() == 1
+            && name.as_bytes()[0].is_ascii_lowercase()
+        {
+            ((name.as_bytes()[0] - b'a' + 1) as char).to_string()
+        } else {
+            ignoring.to_string()
+        };
+        let window_number = ns_window(w).map(|n| n.windowNumber()).unwrap_or(0);
+        let app = NSApplication::sharedApplication(mtm);
+        for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                kind,
+                NSPoint::new(0.0, 0.0),
+                flags,
+                NSProcessInfo::processInfo().systemUptime(),
+                window_number,
+                None,
+                &NSString::from_str(&characters),
+                &NSString::from_str(ignoring),
+                false,
+                code,
+            );
+            if let Some(event) = event {
+                if menu_only {
+                    if kind == NSEventType::KeyDown {
+                        let handled = app.mainMenu().map(|m| m.performKeyEquivalent(&event)).unwrap_or(false);
+                        log::info!("selftest: menu key {spec} handled={handled}");
+                    }
+                } else {
+                    app.postEvent_atStart(&event, false);
+                }
+            }
+        }
+        log::info!("selftest: posted key {spec}");
+    }
+
+    pub fn native(w: &WebviewWindow, which: &str) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let app = NSApplication::sharedApplication(mtm);
+        match which {
+            "!activate" => {
+                #[allow(deprecated)]
+                app.activateIgnoringOtherApps(true);
+                if let Some(n) = ns_window(w) {
+                    n.makeKeyAndOrderFront(None);
+                }
+            }
+            "!greenbutton" => {
+                if let Some(button) = ns_window(w).and_then(|n| n.standardWindowButton(NSWindowButton::ZoomButton)) {
+                    unsafe { button.performClick(None) };
+                    log::info!("selftest: clicked the green button");
+                }
+            }
+            "!menudump" => {
+                if let Some(main) = app.mainMenu() {
+                    for item in main.itemArray().iter() {
+                        let Some(sub) = item.submenu() else { continue };
+                        for e in sub.itemArray().iter() {
+                            log::info!(
+                                "selftest: menu [{}] {:?} key={:?} mask={:?} hidden={} whenHidden={} enabled={}",
+                                sub.title(),
+                                e.title().to_string(),
+                                e.keyEquivalent().to_string(),
+                                e.keyEquivalentModifierMask(),
+                                e.isHidden(),
+                                e.allowsKeyEquivalentWhenHidden(),
+                                e.isEnabled()
+                            );
+                        }
+                    }
+                }
+            }
+            "!settwin" => {
+                if let Some(main) = app.mainMenu() {
+                    for item in main.itemArray().iter() {
+                        let Some(sub) = item.submenu() else { continue };
+                        for e in sub.itemArray().iter() {
+                            if e.title().to_string() == "Kattalashtirish " && e.keyEquivalent().to_string().is_empty() {
+                                e.setKeyEquivalent(&NSString::from_str("+"));
+                                e.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+                                log::info!("selftest: twin set to cmd + '+'");
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            "!unhide-twins" => {
+                if let Some(main) = app.mainMenu() {
+                    for item in main.itemArray().iter() {
+                        let Some(sub) = item.submenu() else { continue };
+                        for e in sub.itemArray().iter() {
+                            if e.isHidden() {
+                                e.setHidden(false);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {
+                let n = ns_window(w);
+                log::info!(
+                    "selftest: state active={} hidden={} key={} visible={} miniaturized={}",
+                    app.isActive(),
+                    app.isHidden(),
+                    n.map(|n| n.isKeyWindow()).unwrap_or(false),
+                    n.map(|n| n.isVisible()).unwrap_or(false),
+                    n.map(|n| n.isMiniaturized()).unwrap_or(false),
+                );
+            }
+        }
+    }
 }

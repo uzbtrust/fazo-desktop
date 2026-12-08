@@ -15,6 +15,8 @@ use crate::{main_window, platform, updates, Shell};
 
 const SCRIPT: &str = include_str!("bridge.js");
 
+/// Same list as capabilities/fazo-remote.json (used for the debug-only dev origin).
+#[cfg(any(debug_assertions, feature = "selftest"))]
 pub const COMMAND_PERMISSIONS: &[&str] = &[
     "allow-desktop-state",
     "allow-badge",
@@ -55,7 +57,7 @@ pub fn init_script(shell: &Shell, version: &str) -> String {
 }
 
 /// Debug builds: the FAZO_DEV_URL origin gets the same bridge permissions as production.
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, feature = "selftest"))]
 pub fn register_dev_capability(app: &AppHandle) -> tauri::Result<()> {
     let Some(origin) = app.state::<Shell>().dev_origin().map(str::to_owned) else {
         return Ok(());
@@ -141,9 +143,7 @@ pub struct DesktopState {
 
 #[tauri::command]
 pub fn desktop_state(app: AppHandle) -> DesktopState {
-    let fullscreen = main_window(&app)
-        .and_then(|w| w.is_fullscreen().ok())
-        .unwrap_or(false);
+    let fullscreen = main_window(&app).and_then(|w| w.is_fullscreen().ok()).unwrap_or(false);
     app.state::<Shell>().fullscreen.store(fullscreen, Ordering::SeqCst);
     DesktopState { fullscreen }
 }

@@ -46,8 +46,13 @@ impl Shell {
         let mut origins = vec![target.origin().ascii_serialization()];
 
         // Debug builds only: FAZO_DEV_URL=http://127.0.0.1:3400 replaces the site.
+        // (Local verification builds with `--features selftest` read FAZO_SELFTEST_SITE the same way.)
         #[cfg(debug_assertions)]
-        if let Ok(dev) = std::env::var("FAZO_DEV_URL") {
+        let dev = std::env::var("FAZO_DEV_URL");
+        #[cfg(all(not(debug_assertions), feature = "selftest"))]
+        let dev = std::env::var("FAZO_SELFTEST_SITE");
+        #[cfg(any(debug_assertions, feature = "selftest"))]
+        if let Ok(dev) = dev {
             match Url::parse(dev.trim()) {
                 Ok(url) if matches!(url.scheme(), "http" | "https") && url.host().is_some() => {
                     origins.push(url.origin().ascii_serialization());
@@ -71,7 +76,7 @@ impl Shell {
         matches!(url.scheme(), "http" | "https") && self.origins.contains(&url.origin().ascii_serialization())
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "selftest"))]
     pub fn dev_origin(&self) -> Option<&str> {
         self.origins.get(1).map(String::as_str)
     }
@@ -92,10 +97,16 @@ pub fn show_main(app: &AppHandle) {
 
 fn build_log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
-    let level = if cfg!(debug_assertions) { log::LevelFilter::Debug } else { log::LevelFilter::Info };
+    let level = if cfg!(debug_assertions) {
+        log::LevelFilter::Debug
+    } else {
+        log::LevelFilter::Info
+    };
     tauri_plugin_log::Builder::new()
         .clear_targets()
-        .target(Target::new(TargetKind::LogDir { file_name: Some("fazo".into()) }))
+        .target(Target::new(TargetKind::LogDir {
+            file_name: Some("fazo".into()),
+        }))
         .target(Target::new(TargetKind::Stdout))
         .level(level)
         .level_for("tauri_plugin_updater", log::LevelFilter::Debug)
@@ -182,12 +193,19 @@ pub fn run() {
                 .with_filter(|label| label == MAIN)
                 .build(),
         )
-        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         // Both plugins inject JS polyfills (window.Notification, alert/confirm) into every page.
         // The remote site must not get them, so only their Rust side is registered.
         .plugin(plugin_wrap::WithoutScript(tauri_plugin_notification::init()))
         .plugin(plugin_wrap::WithoutScript(tauri_plugin_dialog::init()))
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shell::new())
         .manage(navigation::Windows::default())
@@ -216,7 +234,7 @@ pub fn run() {
             // Windows: an update postponed last time is installed before anything opens.
             updates::apply_pending_on_launch(&handle);
 
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, feature = "selftest"))]
             bridge::register_dev_capability(&handle)?;
 
             settings::load(&handle);

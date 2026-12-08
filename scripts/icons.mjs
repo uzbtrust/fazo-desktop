@@ -82,8 +82,13 @@ function macSvg(px) {
   const body = 824 * k;
   const off = 100 * k;
   const minStroke = px <= 16 ? 1.5 : px <= 32 ? 2 : 0;
+  // Soft shadow as in Apple's macOS icon template (ambient + key light from above).
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">
-<path d="${squirclePath(off, off, body, body, 185.4 * k, 0.6)}" fill="${BLUE}"/>
+<defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+<feDropShadow dx="0" dy="0" stdDeviation="${(4 * k).toFixed(3)}" flood-color="#000" flood-opacity="0.12"/>
+<feDropShadow dx="0" dy="${(12 * k).toFixed(3)}" stdDeviation="${(10 * k).toFixed(3)}" flood-color="#000" flood-opacity="0.15"/>
+</filter></defs>
+<path d="${squirclePath(off, off, body, body, 185.4 * k, 0.6)}" fill="${BLUE}" filter="url(#s)"/>
 ${checkPath(off, off, body, minStroke)}
 </svg>`;
 }

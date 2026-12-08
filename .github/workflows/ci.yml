@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -28,6 +30,7 @@ jobs:
       - name: Check, lint and test
         working-directory: src-tauri
         run: |
+          cargo fmt --check
           cargo check --locked --all-targets
           cargo check --locked --all-targets --features selftest
           cargo clippy --locked --all-targets -- -D warnings

@@ -131,7 +131,10 @@ pub fn attach_handlers<'a>(
         .on_new_window(move |url, features| on_new_window(&new_app, url, features))
         .on_download(move |webview, event| downloads::handle(&dl_app, &webview, event))
         .on_permission_request(move |webview, kind| {
-            let fazo = webview.url().map(|u| perm_app.state::<Shell>().is_fazo(&u)).unwrap_or(false);
+            let fazo = webview
+                .url()
+                .map(|u| perm_app.state::<Shell>().is_fazo(&u))
+                .unwrap_or(false);
             match kind {
                 // Voice notes on the site.
                 PermissionKind::Microphone if fazo => PermissionResponse::Allow,
@@ -139,15 +142,13 @@ pub fn attach_handlers<'a>(
                 _ => PermissionResponse::Default,
             }
         })
-        .on_page_load(move |window, payload| {
-            match payload.event() {
-                PageLoadEvent::Started => on_page_started(&load_app, &window, payload.url().clone()),
-                PageLoadEvent::Finished => {
-                    log::debug!("page loaded in {}: {}", window.label(), describe(payload.url()));
-                    #[cfg(feature = "selftest")]
-                    if window.label() == crate::MAIN {
-                        crate::selftest::on_main_loaded(&load_app, &window, payload.url());
-                    }
+        .on_page_load(move |window, payload| match payload.event() {
+            PageLoadEvent::Started => on_page_started(&load_app, &window, payload.url().clone()),
+            PageLoadEvent::Finished => {
+                log::debug!("page loaded in {}: {}", window.label(), describe(payload.url()));
+                #[cfg(feature = "selftest")]
+                if window.label() == crate::MAIN {
+                    crate::selftest::on_main_loaded(&load_app, &window, payload.url());
                 }
             }
         })
@@ -218,7 +219,12 @@ fn on_page_started(app: &AppHandle, window: &WebviewWindow, url: Url) {
     // Secondary windows start hidden: a link that turns out to be a download never flashes
     // an empty window. Show it once a page is actually committed.
     if classify(&app.state::<Shell>(), &url) == Target::Fazo || url.scheme() == "blob" || url.scheme() == "data" {
-        let first = app.state::<Windows>().shown.lock().unwrap().insert(window.label().to_owned());
+        let first = app
+            .state::<Windows>()
+            .shown
+            .lock()
+            .unwrap()
+            .insert(window.label().to_owned());
         if first {
             let _ = window.show();
             let _ = window.set_focus();

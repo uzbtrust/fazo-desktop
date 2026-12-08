@@ -99,17 +99,18 @@ pub fn announce_download(path: &std::path::Path) {
     let _ = path;
 }
 
-/// macOS: hides a menu item that only exists for its key equivalent.
-pub fn hide_menu_twin(app: &AppHandle, menu_title: &'static str, key: &'static str) {
+/// macOS: gives a menu item a ⌘ key equivalent that the accelerator syntax cannot express.
+pub fn set_menu_key_equivalent(app: &AppHandle, menu_title: &'static str, title: &'static str, key: &'static str) {
     #[cfg(target_os = "macos")]
     {
-        let _ = app.run_on_main_thread(move || mac::hide_menu_twin(menu_title, key));
+        let _ = app.run_on_main_thread(move || mac::set_menu_key_equivalent(menu_title, title, key));
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (app, menu_title, key);
+    let _ = (app, menu_title, title, key);
 }
 
-/// macOS: hides an item AppKit inserts on its own (it may appear a moment after the menu is set).
+/// macOS: hides menu items by title; their key equivalents keep working. Used for shortcut twins
+/// and for an item AppKit inserts on its own (it may appear a moment after the menu is set).
 pub fn hide_menu_item_titled(app: &AppHandle, menu_title: &'static str, title: &'static str) {
     #[cfg(target_os = "macos")]
     {
@@ -131,7 +132,7 @@ mod mac {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{
         NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-        NSEventModifierFlags, NSWindow,
+        NSWindow,
     };
     use objc2_foundation::{ns_string, NSDistributedNotificationCenter, NSString};
     use objc2_web_kit::WKWebViewConfiguration;
@@ -161,7 +162,9 @@ mod mac {
                 ThemeMode::Light => NSAppearanceNameAqua,
             }
         };
-        let Some(appearance) = NSAppearance::appearanceNamed(name) else { return };
+        let Some(appearance) = NSAppearance::appearanceNamed(name) else {
+            return;
+        };
         // NSApp.appearance is never set by the shell, so this is the system's.
         let system = NSApplication::sharedApplication(mtm).effectiveAppearance();
         if let Some(content) = window.contentView() {
@@ -187,31 +190,26 @@ mod mac {
             .find(|submenu| submenu.title().to_string() == title)
     }
 
-    pub fn hide_menu_item_titled(menu_title: &str, title: &str) {
-        let Some(submenu) = submenu_titled(menu_title) else { return };
+    pub fn set_menu_key_equivalent(menu_title: &str, title: &str, key: &str) {
+        let Some(submenu) = submenu_titled(menu_title) else {
+            return;
+        };
         for entry in submenu.itemArray().iter() {
             if entry.title().to_string() == title {
-                entry.setHidden(true);
+                entry.setKeyEquivalent(&NSString::from_str(key));
+                entry.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::Command);
             }
         }
     }
 
-    pub fn hide_menu_twin(menu_title: &str, key: &str) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
-        let app = NSApplication::sharedApplication(mtm);
-        let Some(main) = app.mainMenu() else { return };
-        for item in main.itemArray().iter() {
-            let Some(submenu) = item.submenu() else { continue };
-            if submenu.title().to_string() != menu_title {
-                continue;
-            }
-            for entry in submenu.itemArray().iter() {
-                if entry.keyEquivalent().to_string() == key
-                    && entry.keyEquivalentModifierMask() == NSEventModifierFlags::Command
-                {
-                    entry.setHidden(true);
-                    entry.setAllowsKeyEquivalentWhenHidden(true);
-                }
+    pub fn hide_menu_item_titled(menu_title: &str, title: &str) {
+        let Some(submenu) = submenu_titled(menu_title) else {
+            return;
+        };
+        for entry in submenu.itemArray().iter() {
+            if entry.title().to_string() == title {
+                entry.setHidden(true);
+                entry.setAllowsKeyEquivalentWhenHidden(true);
             }
         }
     }
@@ -265,7 +263,8 @@ mod win {
                 let mut key = 0u32;
                 args.VirtualKey(&mut key)?;
                 if key != VK_F11
-                    || (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN)
+                    || (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                        && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN)
                 {
                     return Ok(());
                 }
@@ -342,7 +341,13 @@ mod win {
         }
         let index = (count.min(10) - 1) as usize;
         let scale = window.scale_factor().unwrap_or(1.0);
-        let size = if scale >= 1.75 { 2 } else if scale >= 1.25 { 1 } else { 0 };
+        let size = if scale >= 1.75 {
+            2
+        } else if scale >= 1.25 {
+            1
+        } else {
+            0
+        };
         match Image::from_bytes(BADGES[index][size]) {
             Ok(image) => {
                 if let Err(err) = window.set_overlay_icon(Some(image)) {

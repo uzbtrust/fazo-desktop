@@ -20,7 +20,14 @@ pub struct Downloads {
 }
 
 pub fn busy(app: &AppHandle, label: &str) -> bool {
-    app.state::<Downloads>().active.lock().unwrap().get(label).copied().unwrap_or(0) > 0
+    app.state::<Downloads>()
+        .active
+        .lock()
+        .unwrap()
+        .get(label)
+        .copied()
+        .unwrap_or(0)
+        > 0
 }
 
 pub fn handle(app: &AppHandle, webview: &Webview, event: DownloadEvent<'_>) -> bool {
@@ -47,8 +54,19 @@ pub fn handle(app: &AppHandle, webview: &Webview, event: DownloadEvent<'_>) -> b
             log::info!("download started");
             log::debug!("download destination: {}", path.display());
             *destination = path.clone();
-            state.pending.lock().unwrap().entry(url.to_string()).or_default().push_back(path);
-            *state.active.lock().unwrap().entry(webview.label().to_owned()).or_default() += 1;
+            state
+                .pending
+                .lock()
+                .unwrap()
+                .entry(url.to_string())
+                .or_default()
+                .push_back(path);
+            *state
+                .active
+                .lock()
+                .unwrap()
+                .entry(webview.label().to_owned())
+                .or_default() += 1;
             true
         }
         DownloadEvent::Finished { url, path, success } => {
@@ -112,7 +130,9 @@ fn sanitize(name: &str) -> String {
     // Reserved device names on Windows.
     let stem = out.split('.').next().unwrap_or("").to_ascii_uppercase();
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit())
     {
         out.insert(0, '_');
     }

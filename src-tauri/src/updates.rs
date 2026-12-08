@@ -64,7 +64,9 @@ pub fn start_background_checks(app: AppHandle) {
                 let state = app.state::<Updates>();
                 let inner = state.0.lock().unwrap();
                 inner.ready.is_none()
-                    && inner.last_success.is_none_or(|at| at.elapsed().map_or(true, |e| e >= CHECK_EVERY))
+                    && inner
+                        .last_success
+                        .is_none_or(|at| at.elapsed().map_or(true, |e| e >= CHECK_EVERY))
             };
             if due {
                 check(&app, Origin::Background).await;
@@ -125,7 +127,11 @@ pub async fn check(app: &AppHandle, origin: Origin) -> Option<String> {
             log::info!("updater: up to date");
             if origin == Origin::Menu {
                 let version = app.package_info().version.to_string();
-                info_dialog(app, "Fazo yangi", &format!("Sizda eng so‘nggi versiya o‘rnatilgan ({version})."));
+                info_dialog(
+                    app,
+                    "Fazo yangi",
+                    &format!("Sizda eng so‘nggi versiya o‘rnatilgan ({version})."),
+                );
             }
             None
         }
@@ -152,7 +158,11 @@ async fn download(app: AppHandle, update: Update, origin: Origin) {
         .download(|chunk, _total| received += chunk, || {})
         .await
         .and_then(|bytes| {
-            log::info!("updater: downloaded {version} ({} bytes in {:?})", bytes.len(), started.elapsed());
+            log::info!(
+                "updater: downloaded {version} ({} bytes in {:?})",
+                bytes.len(),
+                started.elapsed()
+            );
             prepare(&app, &update, &bytes)?;
             Ok(bytes)
         });
@@ -171,7 +181,11 @@ async fn download(app: AppHandle, update: Update, origin: Origin) {
             drop(inner);
             log::warn!("updater: {version} failed after {received} bytes: {err}");
             if origin == Origin::Menu {
-                info_dialog(&app, "Yangilanib bo‘lmadi", "Yangi versiyani yuklab olib bo‘lmadi. Keyinroq qayta urinib ko‘ring.");
+                info_dialog(
+                    &app,
+                    "Yangilanib bo‘lmadi",
+                    "Yangi versiyani yuklab olib bo‘lmadi. Keyinroq qayta urinib ko‘ring.",
+                );
             }
         }
     }

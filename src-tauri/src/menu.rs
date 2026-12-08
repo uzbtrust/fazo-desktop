@@ -17,6 +17,9 @@ mod mac {
 
     pub struct AutostartItem(pub Mutex<Option<CheckMenuItem<Wry>>>);
 
+    /// Title of hidden items that only exist for their key equivalent.
+    const TWIN: &str = "Kattalashtirish ";
+
     const ZOOM_STEPS: &[f64] = &[0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
     pub fn install(app: &AppHandle) -> tauri::Result<()> {
@@ -61,12 +64,29 @@ mod mac {
             .build()?;
 
         let view = SubmenuBuilder::new(app, "Ko‘rinish")
-            .item(&MenuItemBuilder::with_id("reload", "Qayta yuklash").accelerator("CmdOrCtrl+R").build(app)?)
+            .item(
+                &MenuItemBuilder::with_id("reload", "Qayta yuklash")
+                    .accelerator("CmdOrCtrl+R")
+                    .build(app)?,
+            )
             .separator()
-            .item(&MenuItemBuilder::with_id("zoom_reset", "Asl o‘lcham").accelerator("CmdOrCtrl+0").build(app)?)
-            .item(&MenuItemBuilder::with_id("zoom_in", "Kattalashtirish").accelerator("CmdOrCtrl++").build(app)?)
-            .item(&MenuItemBuilder::with_id("zoom_in_alt", "Kattalashtirish").accelerator("CmdOrCtrl+=").build(app)?)
-            .item(&MenuItemBuilder::with_id("zoom_out", "Kichiklashtirish").accelerator("CmdOrCtrl+-").build(app)?)
+            .item(
+                &MenuItemBuilder::with_id("zoom_reset", "Asl o‘lcham")
+                    .accelerator("CmdOrCtrl+0")
+                    .build(app)?,
+            )
+            // Key equivalent «⌘+» is set natively below (muda cannot express "+").
+            .item(&MenuItemBuilder::with_id("zoom_in", "Kattalashtirish").build(app)?)
+            .item(
+                &MenuItemBuilder::with_id("zoom_in_alt", TWIN)
+                    .accelerator("CmdOrCtrl+=")
+                    .build(app)?,
+            )
+            .item(
+                &MenuItemBuilder::with_id("zoom_out", "Kichiklashtirish")
+                    .accelerator("CmdOrCtrl+-")
+                    .build(app)?,
+            )
             .separator()
             .item(&PredefinedMenuItem::fullscreen(app, Some("To‘liq ekran"))?)
             .build()?;
@@ -77,7 +97,10 @@ mod mac {
             .separator()
             .item(&PredefinedMenuItem::close_window(app, Some("Oynani yopish"))?)
             .separator()
-            .item(&PredefinedMenuItem::bring_all_to_front(app, Some("Hammasini oldinga chiqarish"))?)
+            .item(&PredefinedMenuItem::bring_all_to_front(
+                app,
+                Some("Hammasini oldinga chiqarish"),
+            )?)
             .build()?;
         window.set_as_windows_menu_for_nsapp()?;
 
@@ -86,14 +109,16 @@ mod mac {
         app.manage(AutostartItem(Mutex::new(Some(autostart))));
         app.on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
 
-        // ⌘= is a hidden twin of ⌘+ (same key without Shift), as in Safari.
-        crate::platform::hide_menu_twin(app, "Ko‘rinish", "=");
+        // «Kattalashtirish» answers ⌘+ (with or without Shift, as in Safari); its hidden twin ⌘=.
+        crate::platform::set_menu_key_equivalent(app, "Ko‘rinish", "Kattalashtirish", "+");
+        crate::platform::hide_menu_item_titled(app, "Ko‘rinish", TWIN);
         // AppKit's English «AutoFill» submenu (macOS 14+) has no Uzbek title: keep it out.
         crate::platform::hide_menu_item_titled(app, "Tahrirlash", "AutoFill");
         Ok(())
     }
 
     pub fn on_menu(app: &AppHandle, id: &str) {
+        log::debug!("menu: {id}");
         match id {
             "check_update" => {
                 let app = app.clone();
@@ -125,8 +150,17 @@ mod mac {
     pub fn zoom(app: &AppHandle, id: &str) {
         let current = settings::get(app).zoom;
         let next = match id {
-            "zoom_in" => ZOOM_STEPS.iter().copied().find(|z| *z > current + 0.001).unwrap_or(current),
-            "zoom_out" => ZOOM_STEPS.iter().rev().copied().find(|z| *z < current - 0.001).unwrap_or(current),
+            "zoom_in" => ZOOM_STEPS
+                .iter()
+                .copied()
+                .find(|z| *z > current + 0.001)
+                .unwrap_or(current),
+            "zoom_out" => ZOOM_STEPS
+                .iter()
+                .rev()
+                .copied()
+                .find(|z| *z < current - 0.001)
+                .unwrap_or(current),
             _ => 1.0,
         };
         settings::update(app, |s| s.zoom = next);

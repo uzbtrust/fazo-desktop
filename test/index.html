@@ -69,6 +69,8 @@
     </section>
 
     <section>
+      <input id="text" value="" placeholder="matn 1" />
+      <input id="text2" value="" placeholder="matn 2" />
       <input type="file" id="file" multiple />
       <div id="paste" contenteditable="true">Paste an image here</div>
       <div id="drop">Drop files here</div>
@@ -76,6 +78,26 @@
     </section>
 
     <script>
+      window.__keys = [];
+      document.addEventListener("keydown", function (e) {
+        var name = (e.metaKey ? "cmd+" : "") + (e.ctrlKey ? "ctrl+" : "") + (e.altKey ? "alt+" : "") + (e.shiftKey ? "shift+" : "") + e.key;
+        window.__keys.push(name);
+        if (e.key === "Meta" || e.key === "Shift" || e.key === "Control" || e.key === "Alt") return;
+        // What the key did, a moment later (sent to the test server log).
+        setTimeout(function () {
+          var t = document.getElementById("text"), t2 = document.getElementById("text2");
+          var a = document.activeElement;
+          navigator.sendBeacon("/beacon", JSON.stringify({ kind: "key", data: {
+            key: name,
+            innerWidth: innerWidth,
+            text: t.value, text2: t2.value,
+            focus: a && a.id,
+            selection: a && "selectionStart" in a ? [a.selectionStart, a.selectionEnd] : null,
+            fullscreen: window.fazoDesktop && window.fazoDesktop.fullscreen,
+            events: window.__fazoEvents.length
+          } }));
+        }, 900);
+      });
       function beacon(kind, data) {
         try {
           navigator.sendBeacon("/beacon", JSON.stringify({ kind: kind, data: data }));

@@ -5,10 +5,7 @@
 //! The shell only uses their Rust APIs, so the scripts are dropped.
 
 use tauri::{
-    ipc::Invoke,
-    plugin::Plugin,
-    webview::PageLoadPayload,
-    AppHandle, RunEvent, Runtime, Url, Webview, Window,
+    ipc::Invoke, plugin::Plugin, webview::PageLoadPayload, AppHandle, RunEvent, Runtime, Url, Webview, Window,
 };
 
 pub struct WithoutScript<P>(pub P);
@@ -18,11 +15,7 @@ impl<R: Runtime, P: Plugin<R>> Plugin<R> for WithoutScript<P> {
         self.0.name()
     }
 
-    fn initialize(
-        &mut self,
-        app: &AppHandle<R>,
-        config: serde_json::Value,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn initialize(&mut self, app: &AppHandle<R>, config: serde_json::Value) -> Result<(), Box<dyn std::error::Error>> {
         self.0.initialize(app, config)
     }
 
