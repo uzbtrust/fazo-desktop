@@ -121,6 +121,11 @@ pub fn reapply_theme(app: &AppHandle) {
 // Notifications.
 
 pub fn init_notifications(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    if crate::notify_mac::available() {
+        crate::notify_mac::init(app);
+        return;
+    }
     let handle = app.clone();
     // A click on a notification brings the window to the front.
     let result = app.notification().on_action(move |action| {
@@ -164,8 +169,14 @@ pub fn notify(app: AppHandle, title: String, body: Option<String>) {
     let body: String = body.unwrap_or_default().trim().chars().take(2048).collect();
     let title = if title.is_empty() { "Fazo".to_owned() } else { title };
 
+    #[cfg(target_os = "macos")]
+    if crate::notify_mac::available() {
+        crate::notify_mac::show(&title, &body);
+        return;
+    }
+
     let notifications = app.notification();
-    // Desktop: permission is granted by the OS prompt on first delivery (macOS) or not needed.
+    // Windows needs no permission; the plugin reports Granted on desktop.
     if let Ok(state) = notifications.permission_state() {
         if state != tauri::plugin::PermissionState::Granted {
             let _ = notifications.request_permission();

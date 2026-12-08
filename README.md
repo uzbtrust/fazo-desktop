@@ -144,12 +144,17 @@ window.fazoDesktop = {
 - Methods never throw and promises never reject: invalid arguments are ignored; on failure `autostart()` /
   `setAutostart()` resolve to the actual state (`false` if unknown) and `checkUpdate()` to `{ available: false }`.
 - `badge(count)` floors the number; negative/non-numbers are ignored. `notify(title, body)`: title ≤ 256, body ≤ 2048
-  characters. On macOS a notification posted while Fazo is the active app goes to Notification Center without a banner.
+  characters. macOS uses UNUserNotificationCenter: the first `notify` asks the system for permission; banners are shown
+  also while Fazo is the active app (the site decides when to notify). Windows uses toast notifications.
 - `theme(mode)` changes only the native title bar. On macOS the page's `prefers-color-scheme` keeps following the
   system theme, so the site's own «system» mode still works.
 - `checkUpdate()` returns `{ available: true, version }` when a newer shell exists (download/install then continues
   in the background and ends with the native «Yangi versiya tayyor» dialog).
 - User agent: the platform's normal WebView user agent + ` FazoDesktop/<version>`.
+- Links and windows: other origins (`<a target="_blank">`, `window.open(url, "_blank", "noopener")` — also after an
+  `await`, the shell does not block script-opened windows) open in the system browser; `mailto:`, `tel:`, `tg:` in their
+  apps; the Fazo origin opens in a secondary in-app window (no bridge). `window.open("")` followed by
+  `tab.location = url` works the same way. Downloads need `Content-Disposition: attachment` (or `<a download>`).
 - IPC: the remote origin can call only these seven commands (`src-tauri/capabilities/fazo-remote.json`); no plugin,
   fs, shell, opener, http or window APIs. `window.__TAURI_INTERNALS__` exists (Tauri's IPC transport), but every other
   command is refused.

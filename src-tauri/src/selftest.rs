@@ -201,7 +201,7 @@ pub fn start_command_watcher(app: &AppHandle) {
             #[cfg(target_os = "macos")]
             if matches!(
                 cmd.as_str(),
-                "!activate" | "!greenbutton" | "!state" | "!menudump" | "!unhide-twins" | "!settwin"
+                "!activate" | "!greenbutton" | "!state" | "!menudump" | "!unhide-twins" | "!settwin" | "!nscenter"
             ) {
                 let w = window.clone();
                 let which = cmd.clone();
@@ -409,6 +409,22 @@ mod keys {
                             }
                         }
                     }
+                }
+            }
+            "!nscenter" => {
+                #[allow(deprecated)]
+                {
+                    use objc2_foundation::{NSUserNotification, NSUserNotificationCenter};
+                    let center = NSUserNotificationCenter::defaultUserNotificationCenter();
+                    let n = NSUserNotification::new();
+                    n.setTitle(Some(&NSString::from_str("Fazo NS probe")));
+                    n.setInformativeText(Some(&NSString::from_str("direct NSUserNotificationCenter")));
+                    center.deliverNotification(&n);
+                    log::info!(
+                        "selftest: nscenter delivered={} presented={}",
+                        center.deliveredNotifications().count(),
+                        n.isPresented()
+                    );
                 }
             }
             "!unhide-twins" => {

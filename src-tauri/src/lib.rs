@@ -4,6 +4,8 @@ mod bridge;
 mod downloads;
 mod menu;
 mod navigation;
+#[cfg(target_os = "macos")]
+mod notify_mac;
 mod platform;
 mod plugin_wrap;
 #[cfg(feature = "selftest")]
