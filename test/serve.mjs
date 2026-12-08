@@ -40,6 +40,9 @@ const server = createServer((req, res) => {
       .end(`Fazo desktop download test\n${new Date().toISOString()}\n`);
   } else if (url.pathname === "/inline.pdf") {
     res.writeHead(200, { "content-type": "text/plain" }).end("inline file");
+  } else if (url.pathname === "/slow") {
+    // A slow API answer (cold serverless function), for window.open after await.
+    setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end('{"url":"ok"}'), Number(url.searchParams.get("ms") || 3000));
   } else if (url.pathname === "/icon.svg") {
     res.writeHead(200, { "content-type": "image/svg+xml" }).end('<svg xmlns="http://www.w3.org/2000/svg"/>');
   } else {

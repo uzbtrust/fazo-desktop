@@ -53,7 +53,9 @@
       <a id="mail" href="mailto:test@example.com">mailto:</a> ·
       <a id="tel" href="tel:+998000000000">tel:</a> ·
       <a id="tg" href="tg://resolve?domain=telegram">tg:</a> ·
-      <a id="tme" href="https://t.me/telegram" target="_blank">t.me (_blank)</a>
+      <a id="tme" href="https://t.me/telegram" target="_blank">t.me (_blank)</a> ·
+      <a id="ext-noopener" href="https://example.net/?from=fazo-desktop-test" target="_blank" rel="noopener">example.net (_blank noopener)</a> ·
+      <button id="oauth-async">OAuth: window.open after await</button>
     </section>
 
     <section>
@@ -181,6 +183,20 @@
           },
         );
       }
+      // No user gesture at all (page load + timers): window.open must still reach the shell.
+      if (/[?&]nogesture=1/.test(location.search)) {
+        setTimeout(function () {
+          var w = window.open("https://example.org/?from=fazo-desktop-nogesture", "_blank", "noopener");
+          beacon("result", { name: "nogesture-open", returned: w === null ? "null" : typeof w, href: location.href });
+        }, 2500);
+      }
+      // Like the site's «Google Calendar’ni ulash»: an awaited request, then window.open(…, "noopener").
+      document.getElementById("oauth-async").addEventListener("click", async function () {
+        var ms = Number(new URLSearchParams(location.search).get("slow") || window.__oauthDelay || 200);
+        await fetch("/slow?ms=" + ms, { cache: "no-store" });
+        var w = window.open("https://accounts.google.com/o/oauth2/v2/auth?client_id=fazo-desktop-test&response_type=code&scope=openid&redirect_uri=https%3A%2F%2Ffazo-task.vercel.app%2F", "_blank", "noopener");
+        beacon("result", { name: "oauth-async", delayMs: ms, returned: w === null ? "null" : typeof w, href: location.href });
+      });
       document.getElementById("file").addEventListener("change", function (e) {
         var names = Array.prototype.map.call(e.target.files, function (f) { return f.name + " (" + f.size + ")"; });
         log.push("file input: " + names.join(", "));
