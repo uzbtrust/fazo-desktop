@@ -100,6 +100,7 @@ pub fn announce_download(path: &std::path::Path) {
 }
 
 /// macOS: gives a menu item a ⌘ key equivalent that the accelerator syntax cannot express.
+#[cfg(target_os = "macos")]
 pub fn set_menu_key_equivalent(app: &AppHandle, menu_title: &'static str, title: &'static str, key: &'static str) {
     #[cfg(target_os = "macos")]
     {
@@ -111,6 +112,7 @@ pub fn set_menu_key_equivalent(app: &AppHandle, menu_title: &'static str, title:
 
 /// macOS: hides menu items by title; their key equivalents keep working. Used for shortcut twins
 /// and for an item AppKit inserts on its own (it may appear a moment after the menu is set).
+#[cfg(target_os = "macos")]
 pub fn hide_menu_item_titled(app: &AppHandle, menu_title: &'static str, title: &'static str) {
     #[cfg(target_os = "macos")]
     {

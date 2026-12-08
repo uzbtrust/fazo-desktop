@@ -1,4 +1,6 @@
 //! Small persisted preferences of the shell itself (page zoom).
+//! Only the macOS menu zooms through the shell; on Windows WebView2 zooms by itself.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::sync::Mutex;
 

@@ -29,7 +29,9 @@ jobs:
 
       - name: Check, lint and test
         working-directory: src-tauri
+        shell: bash
         run: |
+          set -euo pipefail
           cargo fmt --check
           cargo check --locked --all-targets
           cargo check --locked --all-targets --features selftest
