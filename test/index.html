@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fazo bridge test</title>
+    <script>
+      // Head script, like the site's own: what does it see before the page renders?
+      window.__fazoEvents = [];
+      window.__fazoHead = {
+        bridge: typeof window.fazoDesktop,
+        fullscreen: window.fazoDesktop ? window.fazoDesktop.fullscreen : null,
+        dark: matchMedia("(prefers-color-scheme: dark)").matches,
+      };
+      window.addEventListener("fazo-desktop", function () {
+        window.__fazoEvents.push({ t: Math.round(performance.now()), fullscreen: window.fazoDesktop.fullscreen });
+        if (window.render) window.render();
+        if (window.beacon) window.beacon("event", { fullscreen: window.fazoDesktop.fullscreen });
+      });
+    </script>
+    <style>
+      :root { color-scheme: light dark; font: 14px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
+      body { margin: 20px; }
+      button, a.btn { margin: 3px; }
+      section { margin: 14px 0; }
+      pre { background: color-mix(in srgb, currentColor 8%, transparent); padding: 10px; border-radius: 8px; white-space: pre-wrap; }
+      #drop { border: 2px dashed #999; padding: 18px; border-radius: 10px; }
+      #drop.over { border-color: #0071e3; }
+      #paste { min-height: 40px; border: 1px solid #999; padding: 8px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>Fazo bridge test</h1>
+    <pre id="state"></pre>
+
+    <section>
+      <button onclick="fazoDesktop.badge(3)">badge(3)</button>
+      <button onclick="fazoDesktop.badge(12)">badge(12)</button>
+      <button onclick="fazoDesktop.badge(0)">badge(0)</button>
+      <button onclick="fazoDesktop.notify('Fazo sinov', 'Yangi vazifa: hisobotni tekshirish')">notify</button>
+      <button onclick="fazoDesktop.theme('dark')">theme(dark)</button>
+      <button onclick="fazoDesktop.theme('light')">theme(light)</button>
+      <button onclick="run('autostart', fazoDesktop.autostart())">autostart()</button>
+      <button onclick="run('setAutostart(true)', fazoDesktop.setAutostart(true))">setAutostart(true)</button>
+      <button onclick="run('setAutostart(false)', fazoDesktop.setAutostart(false))">setAutostart(false)</button>
+      <button onclick="run('checkUpdate', fazoDesktop.checkUpdate())">checkUpdate()</button>
+      <button onclick="invalid()">invalid args</button>
+    </section>
+
+    <section>
+      <a id="ext" href="https://example.com/">https://example.com (same tab)</a> ·
+      <a id="ext-blank" href="https://example.org/" target="_blank">example.org (_blank)</a> ·
+      <a id="mail" href="mailto:test@example.com">mailto:</a> ·
+      <a id="tel" href="tel:+998000000000">tel:</a> ·
+      <a id="tg" href="tg://resolve?domain=telegram">tg:</a> ·
+      <a id="tme" href="https://t.me/telegram" target="_blank">t.me (_blank)</a>
+    </section>
+
+    <section>
+      <a id="second" href="/second.html?via=blank" target="_blank">same-origin page (_blank)</a> ·
+      <button id="catch-fazo" onclick="catcher('/second.html?via=catcher')">window.open('') → Fazo page</button>
+      <button id="catch-ext" onclick="catcher('https://t.me/telegram')">window.open('') → t.me</button>
+    </section>
+
+    <section>
+      <a id="dl" href="/download?name=fazo-test.txt">download (same window)</a> ·
+      <a id="dl-blank" href="/download?name=fazo-blank.txt" target="_blank">download (_blank)</a> ·
+      <button id="dl-blob" onclick="blobDownload()">blob download</button>
+    </section>
+
+    <section>
+      <input type="file" id="file" multiple />
+      <div id="paste" contenteditable="true">Paste an image here</div>
+      <div id="drop">Drop files here</div>
+      <button id="mic" onclick="mic()">microphone</button>
+    </section>
+
+    <script>
+      function beacon(kind, data) {
+        try {
+          navigator.sendBeacon("/beacon", JSON.stringify({ kind: kind, data: data }));
+        } catch (e) {}
+      }
+      window.beacon = beacon;
+      var log = [];
+      function render() {
+        var d = window.fazoDesktop;
+        document.getElementById("state").textContent = JSON.stringify(
+          {
+            ua: navigator.userAgent,
+            head: window.__fazoHead,
+            bridge: d ? { version: d.version, platform: d.platform, fullscreen: d.fullscreen, keys: Object.keys(d) } : null,
+            events: window.__fazoEvents,
+            darkNow: matchMedia("(prefers-color-scheme: dark)").matches,
+            log: log,
+          },
+          null,
+          2,
+        );
+      }
+      window.render = render;
+      function run(name, promise) {
+        Promise.resolve(promise).then(
+          function (v) {
+            log.push(name + " → " + JSON.stringify(v));
+            beacon("result", { name: name, value: v });
+            render();
+          },
+          function (e) {
+            log.push(name + " ✗ " + e);
+            beacon("result", { name: name, error: String(e) });
+            render();
+          },
+        );
+      }
+      function invalid() {
+        var threw = [];
+        [
+          function () { fazoDesktop.badge("x"); },
+          function () { fazoDesktop.badge(-1); },
+          function () { fazoDesktop.badge(NaN); },
+          function () { fazoDesktop.notify(42); },
+          function () { fazoDesktop.theme("blue"); },
+          function () { fazoDesktop.setAutostart("yes"); },
+        ].forEach(function (f, i) {
+          try { f(); } catch (e) { threw.push(i + ": " + e); }
+        });
+        log.push("invalid args, threw: " + JSON.stringify(threw));
+        beacon("result", { name: "invalid", threw: threw });
+        render();
+      }
+      function catcher(url) {
+        var tab = window.open("", "_blank");
+        beacon("result", { name: "catcher", url: url, gotWindow: !!tab });
+        setTimeout(function () {
+          if (tab) tab.location.href = url;
+        }, 300);
+      }
+      function blobDownload() {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["blob download test\n"], { type: "text/plain" }));
+        a.download = "fazo-blob.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      function mic() {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(
+          function (s) {
+            log.push("mic: granted, tracks=" + s.getAudioTracks().length);
+            beacon("result", { name: "mic", ok: true });
+            s.getTracks().forEach(function (t) { t.stop(); });
+            render();
+          },
+          function (e) {
+            log.push("mic: " + e.name);
+            beacon("result", { name: "mic", ok: false, error: e.name });
+            render();
+          },
+        );
+      }
+      document.getElementById("file").addEventListener("change", function (e) {
+        var names = Array.prototype.map.call(e.target.files, function (f) { return f.name + " (" + f.size + ")"; });
+        log.push("file input: " + names.join(", "));
+        beacon("result", { name: "file-input", files: names });
+        render();
+      });
+      document.getElementById("paste").addEventListener("paste", function (e) {
+        var items = Array.prototype.map.call(e.clipboardData.items, function (i) { return i.kind + ":" + i.type; });
+        log.push("paste: " + items.join(", "));
+        beacon("result", { name: "paste", items: items });
+        render();
+      });
+      var drop = document.getElementById("drop");
+      drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
+      drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
+      drop.addEventListener("drop", function (e) {
+        e.preventDefault();
+        drop.classList.remove("over");
+        var names = Array.prototype.map.call(e.dataTransfer.files, function (f) { return f.name + " (" + f.size + ")"; });
+        log.push("drop: " + names.join(", "));
+        beacon("result", { name: "drop", files: names });
+        render();
+      });
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function (e) {
+        beacon("result", { name: "prefers-color-scheme", dark: e.matches });
+        render();
+      });
+      render();
+      beacon("load", {
+        ua: navigator.userAgent,
+        head: window.__fazoHead,
+        bridge: window.fazoDesktop ? { version: fazoDesktop.version, platform: fazoDesktop.platform, fullscreen: fazoDesktop.fullscreen, keys: Object.keys(fazoDesktop) } : null,
+        notificationApi: typeof window.Notification,
+      });
+      // Scripted pass, driven from the shell's selftest via window.eval (which counts as a user
+      // gesture, so popups are not blocked): window.__runStep(i) for i = 0 .. __steps.length - 1.
+      window.__steps = [
+        function () { fazoDesktop.badge(3); },
+        function () { fazoDesktop.badge(12); },
+        function () { fazoDesktop.notify("Fazo sinov", "Bildirishnoma tekshiruvi"); },
+        function () { beacon("result", { name: "dark-before-theme", dark: matchMedia("(prefers-color-scheme: dark)").matches }); },
+        function () { fazoDesktop.theme("dark"); },
+        function () { beacon("result", { name: "dark-after-theme", dark: matchMedia("(prefers-color-scheme: dark)").matches }); },
+        function () { run("autostart", fazoDesktop.autostart()); },
+        function () { invalid(); },
+        function () { run("checkUpdate", fazoDesktop.checkUpdate()); },
+        function () { document.getElementById("ext").click(); },
+        function () { document.getElementById("ext-blank").click(); },
+        function () { document.getElementById("mail").click(); },
+        function () { document.getElementById("tel").click(); },
+        function () { document.getElementById("tg").click(); },
+        function () { document.getElementById("tme").click(); },
+        function () { document.getElementById("second").click(); },
+        function () { catcher("/second.html?via=catcher"); },
+        function () { catcher("https://t.me/telegram"); },
+        function () { document.getElementById("dl").click(); },
+        function () { document.getElementById("dl").click(); },
+        function () { document.getElementById("dl-blank").click(); },
+        function () { blobDownload(); },
+        function () { fazoDesktop.theme("light"); },
+        function () { beacon("result", { name: "dark-after-light-theme", dark: matchMedia("(prefers-color-scheme: dark)").matches }); },
+        function () { fazoDesktop.badge(0); },
+        function () { beacon("done", { log: log, events: window.__fazoEvents }); },
+      ];
+      window.__runStep = function (i) {
+        try {
+          window.__steps[i]();
+          return "ok " + i;
+        } catch (e) {
+          beacon("step-error", { step: i, error: String(e) });
+          return "error " + i + ": " + e;
+        }
+      };
+    </script>
+  </body>
+</html>

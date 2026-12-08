@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "fazo-remote",
+  "description": "window.fazoDesktop for the Fazo site in the main window. Nothing else: no plugin, fs, shell, opener or http access.",
+  "local": false,
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://fazo-task.vercel.app/*"]
+  },
+  "permissions": [
+    "allow-desktop-state",
+    "allow-badge",
+    "allow-notify",
+    "allow-theme",
+    "allow-autostart",
+    "allow-set-autostart",
+    "allow-check-update"
+  ]
+}
